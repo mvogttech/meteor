@@ -33,10 +33,12 @@ Accounts.isWebAuthnImmediateUISupported = async () => {
  * @locus Client
  * @param {Object} [options]
  * @param {Boolean} [options.password] Also offer saved passwords. Defaults to
- *   `true` when `accounts-password` is used. A chosen password logs in through
+ *   `true` when `accounts-password` is used. With `passwordlessLogin: false`,
+ *   only saved passwords are offered. A chosen password logs in through
  *   `Meteor.loginWithPasswordAsync`, so a user with a second factor gets its
  *   error, such as `no-2fa-code`.
  * @returns {Promise<Object|null>} Resolves with the login details, or `null`.
+ *   Rejects when the chosen credential cannot log in.
  * @importFromPackage meteor
  */
 Meteor.loginWithImmediateUIAsync = async ({
@@ -45,22 +47,32 @@ Meteor.loginWithImmediateUIAsync = async ({
   if (!(await Accounts.isWebAuthnImmediateUISupported())) {
     return null;
   }
-  const optionsJSON = await callMethod('generateWebAuthnAuthenticationOptions', {
-    mode: 'login',
-  });
-  let credential;
+  let publicKey;
   try {
+    const optionsJSON = await callMethod(
+      'generateWebAuthnAuthenticationOptions',
+      { mode: 'login' }
+    );
     // @simplewebauthn/browser cannot pass `uiMode` or `password`. Every
     // browser with Immediate UI mode has the JSON helpers used here.
+    publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(optionsJSON);
+  } catch (error) {
+    // With `passwordlessLogin: false`, offer saved passwords only.
+    if (error?.error !== 'webauthn-passwordless-disabled' || !password) {
+      throw error;
+    }
+  }
+  let credential;
+  try {
     credential = await navigator.credentials.get({
       password,
-      publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(optionsJSON),
+      publicKey,
       uiMode: 'immediate',
     });
   } catch (error) {
-    // No credentials for this site, the user dismissed the dialog, or a
-    // private window.
-    if (error?.name === 'NotAllowedError') {
+    // No credentials for this site, the user dismissed the dialog, a private
+    // window, or no authenticator that can answer.
+    if (['NotAllowedError', 'NotSupportedError'].includes(error?.name)) {
       return null;
     }
     throw normalizeWebAuthnError(error);

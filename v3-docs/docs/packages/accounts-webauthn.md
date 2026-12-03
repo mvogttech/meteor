@@ -159,14 +159,16 @@ In browsers with [Immediate UI mode](https://developer.chrome.com/docs/identity/
 ```js
 async function onSignInClick(event) {
   event.preventDefault();
-  const loginDetails = await Meteor.loginWithImmediateUIAsync();
+  // A login that fails, such as a password that also needs an authenticator
+  // code (`no-2fa-code`), belongs on the sign-in page too.
+  const loginDetails = await Meteor.loginWithImmediateUIAsync().catch(() => null);
   if (!loginDetails) {
     router.go('/login');
   }
 }
 ```
 
-A chosen password logs in with `Meteor.loginWithPasswordAsync`, so a user with an authenticator code gets `no-2fa-code` and belongs on the sign-in page. Pass `{ password: false }` to offer passkeys only; without `accounts-password` that is the default.
+A chosen password logs in with `Meteor.loginWithPasswordAsync`. Pass `{ password: false }` to offer passkeys only; without `accounts-password` that is the default. With `passwordlessLogin: false`, only saved passwords are offered.
 
 Do not use it on the sign-in page itself: the mode never shows the QR code for a phone or the prompt for a security key, so users of those would be stuck. Use `Meteor.loginWithWebAuthn` there.
 

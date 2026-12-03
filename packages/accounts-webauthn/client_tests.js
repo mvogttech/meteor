@@ -196,6 +196,11 @@ Tinytest.addAsync(
       test.isNull(await Meteor.loginWithImmediateUIAsync());
     });
 
+    await withImmediateUI(
+      { get: async () => { throw Object.assign(new Error('x'), { name: 'NotSupportedError' }); } },
+      async () => test.isNull(await Meteor.loginWithImmediateUIAsync())
+    );
+
     await withImmediateUI({ get: async () => null }, async () => {
       test.isNull(await Meteor.loginWithImmediateUIAsync());
     });
@@ -268,5 +273,33 @@ Tinytest.addAsync(
       // The server parses the assertion, so it reached the WebAuthn login handler.
       () => rejectsWithCode(test, Meteor.loginWithImmediateUIAsync(), 'invalid-webauthn-response')
     );
+  }
+);
+
+Tinytest.addAsync(
+  'accounts-webauthn - client - immediate UI offers passwords only when passwordless login is off',
+  async test => {
+    const original = Accounts.connection.callAsync;
+    Accounts.connection.callAsync = async () => {
+      throw new Meteor.Error('webauthn-passwordless-disabled');
+    };
+    let request;
+    try {
+      await withImmediateUI(
+        { get: async options => { request = options; throw notAllowed(); } },
+        async () => {
+          test.isNull(await Meteor.loginWithImmediateUIAsync());
+          test.isTrue(request.password);
+          test.isUndefined(request.publicKey);
+          await rejectsWithCode(
+            test,
+            Meteor.loginWithImmediateUIAsync({ password: false }),
+            'webauthn-passwordless-disabled'
+          );
+        }
+      );
+    } finally {
+      Accounts.connection.callAsync = original;
+    }
   }
 );
