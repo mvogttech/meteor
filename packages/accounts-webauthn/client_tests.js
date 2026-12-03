@@ -351,42 +351,57 @@ Tinytest.addAsync(
 );
 
 Tinytest.addAsync(
-  'accounts-webauthn - client - immediate UI joins a pending call and needs accounts-password for passwords',
+  'accounts-webauthn - client - immediate UI joins a pending call',
   async test => {
     const requests = [];
-    let answer;
     await withImmediateUI(
-      {
-        get: options => {
-          requests.push(options);
-          return new Promise((resolve, reject) => { answer = reject; });
-        },
-      },
+      { get: async options => { requests.push(options); throw notAllowed(); } },
       async () => {
         const first = Meteor.loginWithImmediateUIAsync();
         test.isTrue(Meteor.loginWithImmediateUIAsync() === first);
-        while (!answer) {
-          await new Promise(resolve => setTimeout(resolve, 10));
-        }
-        answer(notAllowed());
         test.isNull(await first);
         test.equal(requests.length, 1);
-
-        const original = Meteor.loginWithPasswordAsync;
-        Meteor.loginWithPasswordAsync = undefined;
-        answer = undefined;
-        try {
-          const call = Meteor.loginWithImmediateUIAsync({ password: true });
-          while (!answer) {
-            await new Promise(resolve => setTimeout(resolve, 10));
-          }
-          answer(notAllowed());
-          await call;
-        } finally {
-          Meteor.loginWithPasswordAsync = original;
-        }
-        test.isFalse(requests[1].password);
+        // Settled calls are not reused.
+        test.isNull(await Meteor.loginWithImmediateUIAsync());
+        test.equal(requests.length, 2);
       }
     );
+  }
+);
+
+Tinytest.addAsync(
+  'accounts-webauthn - client - immediate UI needs accounts-password for passwords',
+  async test => {
+    let request;
+    const original = Meteor.loginWithPasswordAsync;
+    Meteor.loginWithPasswordAsync = undefined;
+    try {
+      await withImmediateUI(
+        { get: async options => { request = options; throw notAllowed(); } },
+        async () => {
+          test.isNull(await Meteor.loginWithImmediateUIAsync({ password: true }));
+          test.isFalse(request.password);
+        }
+      );
+    } finally {
+      Meteor.loginWithPasswordAsync = original;
+    }
+  }
+);
+
+Tinytest.addAsync(
+  'accounts-webauthn - client - immediate UI gives up on a challenge that does not arrive',
+  async test => {
+    const original = Accounts.connection.callAsync;
+    Accounts.connection.callAsync = () => new Promise(() => {});
+    let calls = 0;
+    try {
+      await withImmediateUI({ get: async () => { calls += 1; } }, async () => {
+        test.isNull(await Meteor.loginWithImmediateUIAsync());
+      });
+    } finally {
+      Accounts.connection.callAsync = original;
+    }
+    test.equal(calls, 0);
   }
 );

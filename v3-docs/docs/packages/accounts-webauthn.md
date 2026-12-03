@@ -154,7 +154,7 @@ Passwordless login always requires user verification, and a key registered witho
 <ApiBox name="Meteor.loginWithImmediateUIAsync"/>
 <ApiBox name="Accounts.isWebAuthnImmediateUISupported" from="accounts-base"/>
 
-In browsers with [Immediate UI mode](https://developer.chrome.com/docs/identity/immediate-ui-mode), `Meteor.loginWithImmediateUIAsync` shows one dialog with the passkeys and the saved passwords the user has for the site. When the browser has none, no dialog appears and the call resolves with `null`, as it does when the user dismisses the dialog, in a private window, while the client is offline, and in browsers without the mode. Call it first in a click handler, such as a "Sign in" link or a "Like" button, before navigating to the sign-in page. The browser only shows the dialog shortly after the click, so do not await other work before it. A second click while the dialog is open gets the same Promise.
+In browsers with [Immediate UI mode](https://developer.chrome.com/docs/identity/immediate-ui-mode), `Meteor.loginWithImmediateUIAsync` shows one dialog with the passkeys and the saved passwords the user has for the site. When the browser has none, no dialog appears and the call resolves with `null`, as it does when the user dismisses the dialog, in a private window, when the server does not answer within the few seconds the browser allows after the click, and in browsers without the mode. Call it first in a click handler, such as a "Sign in" link or a "Like" button, before navigating to the sign-in page. The browser only shows the dialog shortly after the click, so do not await other work before it. A second click while the dialog is open gets the same Promise.
 
 ```js
 async function onSignInClick(event) {

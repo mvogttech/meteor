@@ -25,9 +25,14 @@ Accounts.isWebAuthnImmediateUISupported = async () => {
 const getCredential = (password, publicKey) =>
   navigator.credentials.get({ password, publicKey, uiMode: 'immediate' });
 
+// Chrome's user activation from the click lasts about 5 s; a challenge that
+// arrives later cannot open the dialog.
+const CHALLENGE_DEADLINE_MS = 5000;
+
 async function signIn({ password = true }) {
   // A saved password can only log in through accounts-password.
-  password = password && typeof Meteor.loginWithPasswordAsync === 'function';
+  password =
+    Boolean(password) && typeof Meteor.loginWithPasswordAsync === 'function';
   // While disconnected the challenge would wait for the reconnection and
   // outlive the click.
   if (
@@ -40,9 +45,18 @@ async function signIn({ password = true }) {
   try {
     // @simplewebauthn/browser cannot pass `uiMode` or `password`. Every
     // browser with Immediate UI mode has the JSON helpers used here.
-    publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
-      await callMethod('generateWebAuthnAuthenticationOptions', { mode: 'login' })
-    );
+    // A connection that drops while the challenge is on its way would
+    // otherwise hold every later click too.
+    const optionsJSON = await Promise.race([
+      callMethod('generateWebAuthnAuthenticationOptions', { mode: 'login' }),
+      new Promise(resolve =>
+        setTimeout(resolve, CHALLENGE_DEADLINE_MS, null)
+      ),
+    ]);
+    if (!optionsJSON) {
+      return null;
+    }
+    publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(optionsJSON);
   } catch (error) {
     // With `passwordlessLogin: false`, offer saved passwords only.
     if (error?.error !== 'webauthn-passwordless-disabled') {
@@ -87,9 +101,9 @@ let pending = null;
  * the user has for this site, in one browser dialog that does not leave the
  * page (Immediate UI mode). Call it first in a click handler, for example on
  * a "Sign in" link. Resolves with `null`, without showing any dialog, when the
- * browser does not support the mode, has no credentials for this site or the
- * client is offline, and also when the user dismisses the dialog: send the
- * user to the sign-in page then. A call made while one is pending returns the
+ * browser does not support the mode, has no credentials for this site, or the
+ * server does not answer in time, and also when the user dismisses the
+ * dialog: send the user to the sign-in page then. A call made while one is pending returns the
  * same Promise.
  * @locus Client
  * @param {Object} [options]
@@ -103,7 +117,7 @@ let pending = null;
  * @importFromPackage meteor
  */
 Meteor.loginWithImmediateUIAsync = (options = {}) =>
-  (pending ??= signIn(options).finally(() => {
+  (pending ??= signIn(options ?? {}).finally(() => {
     pending = null;
   }));
 

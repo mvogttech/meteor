@@ -3,7 +3,8 @@ import { Meteor } from 'meteor/meteor';
 // Codes raised by @simplewebauthn/browser mapped to the codes this package
 // exposes. Anything else becomes `webauthn-ceremony-failed`, or
 // `webauthn-not-allowed` when the browser reported a NotAllowedError (the
-// user cancelled, the request timed out, or the key refused).
+// user cancelled, the request timed out, or the key refused), or
+// `webauthn-invalid-domain` for a SecurityError.
 const BROWSER_ERROR_CODES = {
   ERROR_CEREMONY_ABORTED: 'webauthn-ceremony-aborted',
   ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED: 'webauthn-credential-in-use',
