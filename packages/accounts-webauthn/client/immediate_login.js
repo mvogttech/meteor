@@ -47,12 +47,13 @@ async function signIn({ password = true }) {
     // browser with Immediate UI mode has the JSON helpers used here.
     // A connection that drops while the challenge is on its way would
     // otherwise hold every later click too.
+    let timer;
     const optionsJSON = await Promise.race([
       callMethod('generateWebAuthnAuthenticationOptions', { mode: 'login' }),
-      new Promise(resolve =>
-        setTimeout(resolve, CHALLENGE_DEADLINE_MS, null)
-      ),
-    ]);
+      new Promise(resolve => {
+        timer = setTimeout(resolve, CHALLENGE_DEADLINE_MS, null);
+      }),
+    ]).finally(() => clearTimeout(timer));
     if (!optionsJSON) {
       return null;
     }
@@ -103,8 +104,8 @@ let pending = null;
  * a "Sign in" link. Resolves with `null`, without showing any dialog, when the
  * browser does not support the mode, has no credentials for this site, or the
  * server does not answer in time, and also when the user dismisses the
- * dialog: send the user to the sign-in page then. A call made while one is pending returns the
- * same Promise.
+ * dialog: send the user to the sign-in page then. A call made while one is
+ * pending returns the same Promise.
  * @locus Client
  * @param {Object} [options]
  * @param {Boolean} [options.password] Also offer saved passwords. Defaults to
@@ -116,7 +117,7 @@ let pending = null;
  *   Rejects when the chosen credential cannot log in.
  * @importFromPackage meteor
  */
-Meteor.loginWithImmediateUIAsync = (options = {}) =>
+Meteor.loginWithImmediateUIAsync = options =>
   (pending ??= signIn(options ?? {}).finally(() => {
     pending = null;
   }));
