@@ -148,6 +148,30 @@ await Meteor.loginWithWebAuthnAsync({ email });
 
 Passwordless login always requires user verification, and a key registered without it (see `userVerification`) is refused with `webauthn-second-factor-only`. Users who enabled the [`accounts-2fa`](./accounts-2fa.md) authenticator code are not asked for it after a passwordless login unless `requireTotpOnLogin` is set, in which case the login fails with `no-2fa-code` and the code can be passed by calling `Accounts.callLoginMethod` with `{ webauthn, code }`.
 
+## Quick sign-in without leaving the page {#immediate}
+
+<ApiBox name="Meteor.loginWithImmediateUI"/>
+<ApiBox name="Meteor.loginWithImmediateUIAsync"/>
+<ApiBox name="Accounts.isWebAuthnImmediateUISupported" from="accounts-base"/>
+
+In browsers with [Immediate UI mode](https://developer.chrome.com/docs/identity/immediate-ui-mode), `Meteor.loginWithImmediateUIAsync` shows one dialog with the passkeys and the saved passwords the user has for the site. When the browser has none, no dialog appears and the call resolves with `null`, as it does when the user dismisses the dialog, in a private window, when the server does not answer within the few seconds the browser allows after the click, and in browsers without the mode. Call it first in a click handler, such as a "Sign in" link or a "Like" button, before navigating to the sign-in page. The browser only shows the dialog shortly after the click, so do not await other work before it. A second click while the dialog is open gets the same Promise.
+
+```js
+async function onSignInClick(event) {
+  event.preventDefault();
+  // A login that fails, such as a password that also needs an authenticator
+  // code (`no-2fa-code`), belongs on the sign-in page too.
+  const loginDetails = await Meteor.loginWithImmediateUIAsync().catch(() => null);
+  if (!loginDetails) {
+    router.go('/login');
+  }
+}
+```
+
+A chosen password logs in with `Meteor.loginWithPasswordAsync`. Pass `{ password: false }` to offer passkeys only; without `accounts-password`, passwords are never offered. With `passwordlessLogin: false`, only saved passwords are offered.
+
+Do not use it on the sign-in page itself: the mode never shows the QR code for a phone or the prompt for a security key, so users of those would be stuck. Use `Meteor.loginWithWebAuthn` there.
+
 ## Sign-up with a security key {#signup}
 
 <ApiBox name="Accounts.createUserWithWebAuthn" from="accounts-base"/>

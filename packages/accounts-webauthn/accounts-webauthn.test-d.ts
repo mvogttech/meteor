@@ -2,6 +2,7 @@ import { expectTypeOf } from "expect-type";
 import { Meteor } from "meteor/meteor";
 import { Accounts } from "meteor/accounts-base";
 import type {
+  WebAuthnImmediateUIOptions,
   WebAuthnCredentialInfo,
   WebAuthnRegistrationInfo,
   WebAuthnRegistrationContext,
@@ -36,6 +37,10 @@ expectTypeOf<WebAuthnRegistrationValidator>().toBeFunction();
 expectTypeOf(Meteor.loginWithWebAuthn).toBeFunction();
 expectTypeOf(Meteor.loginWithWebAuthnAsync).toBeFunction();
 expectTypeOf(Meteor.loginWithWebAuthnAsync).returns.resolves.toBeObject();
+expectTypeOf(Meteor.loginWithImmediateUIAsync).returns.resolves.toEqualTypeOf<Meteor.LoginMethodResult | null>();
+Meteor.loginWithImmediateUI();
+Meteor.loginWithImmediateUI({ password: false }, () => {});
+expectTypeOf(Meteor.loginWithImmediateUIAsync).parameter(0).toEqualTypeOf<WebAuthnImmediateUIOptions | undefined>();
 expectTypeOf(Meteor.loginWithPasswordAndWebAuthn).toBeFunction();
 expectTypeOf(Meteor.loginWithPasswordAndWebAuthnAsync).toBeFunction();
 expectTypeOf(Meteor.passwordlessLoginWithTokenAndWebAuthn).toBeFunction();
@@ -53,6 +58,7 @@ Meteor.loginWithWebAuthn({ email: "a@b.c", username: "user" }, () => {});
 // second-factor toggles and the server-side validation hook.
 expectTypeOf(Accounts.isWebAuthnSupported).returns.toBeBoolean();
 expectTypeOf(Accounts.isWebAuthnPlatformAuthenticatorAvailable).returns.resolves.toBeBoolean();
+expectTypeOf(Accounts.isWebAuthnImmediateUISupported).returns.resolves.toBeBoolean();
 expectTypeOf(Accounts.registerWebAuthnCredential).toBeFunction();
 expectTypeOf(Accounts.registerWebAuthnCredentialAsync).returns.resolves.toEqualTypeOf<WebAuthnCredentialInfo>();
 expectTypeOf(Accounts.listWebAuthnCredentials).toBeFunction();

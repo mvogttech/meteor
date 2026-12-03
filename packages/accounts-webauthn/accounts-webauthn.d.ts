@@ -38,6 +38,12 @@ export interface CreateUserWithWebAuthnOptions {
   credentialName?: string | undefined;
 }
 
+/** Options of `Meteor.loginWithImmediateUI`. */
+export interface WebAuthnImmediateUIOptions {
+  /** Also offer saved passwords. Defaults to `true`; always `false` without `accounts-password`. */
+  password?: boolean | undefined;
+}
+
 /** A username, an email, or an object with exactly one of `id`, `username` or `email`. */
 export type WebAuthnSelector =
   | string
@@ -75,6 +81,26 @@ declare module 'meteor/meteor' {
       selector?: WebAuthnSelector
     ): Promise<Meteor.LoginMethodResult>;
 
+    /**
+     * Offer the site's passkeys and saved passwords in one dialog without leaving
+     * the page (Immediate UI mode). Passes `null` to the callback when there is
+     * nothing to offer or the user dismissed the dialog. Call it first in a click handler.
+     */
+    function loginWithImmediateUI(
+      callback?: WebAuthnCallback<Meteor.LoginMethodResult | null>
+    ): void;
+    function loginWithImmediateUI(
+      options: WebAuthnImmediateUIOptions,
+      callback?: WebAuthnCallback<Meteor.LoginMethodResult | null>
+    ): void;
+    /**
+     * Like `loginWithImmediateUI`; resolves with `null` when there is nothing to
+     * offer or the user dismissed the dialog.
+     */
+    function loginWithImmediateUIAsync(
+      options?: WebAuthnImmediateUIOptions
+    ): Promise<Meteor.LoginMethodResult | null>;
+
     /** Log in with a password and a security key (second-factor mode). */
     function loginWithPasswordAndWebAuthn(
       selector: WebAuthnSelector,
@@ -105,6 +131,8 @@ declare module 'meteor/accounts-base' {
     function isWebAuthnSupported(): boolean;
     /** Whether a platform authenticator (Touch ID, Windows Hello, ...) is available. */
     function isWebAuthnPlatformAuthenticatorAvailable(): Promise<boolean>;
+    /** Whether the browser supports Immediate UI mode (`Meteor.loginWithImmediateUI`). */
+    function isWebAuthnImmediateUISupported(): Promise<boolean>;
 
     /** Register a security key or passkey for the logged-in user. */
     function registerWebAuthnCredential(
