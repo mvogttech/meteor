@@ -2,6 +2,7 @@ import { expectTypeOf } from "expect-type";
 import { Meteor } from "meteor/meteor";
 import { Accounts } from "meteor/accounts-base";
 import type {
+  WebAuthnImmediateUIOptions,
   WebAuthnCredentialInfo,
   WebAuthnRegistrationInfo,
   WebAuthnRegistrationContext,
@@ -39,6 +40,7 @@ expectTypeOf(Meteor.loginWithWebAuthnAsync).returns.resolves.toBeObject();
 expectTypeOf(Meteor.loginWithImmediateUIAsync).returns.resolves.toEqualTypeOf<Meteor.LoginMethodResult | null>();
 Meteor.loginWithImmediateUI();
 Meteor.loginWithImmediateUI({ password: false }, () => {});
+expectTypeOf(Meteor.loginWithImmediateUIAsync).parameter(0).toEqualTypeOf<WebAuthnImmediateUIOptions | undefined>();
 expectTypeOf(Meteor.loginWithPasswordAndWebAuthn).toBeFunction();
 expectTypeOf(Meteor.loginWithPasswordAndWebAuthnAsync).toBeFunction();
 expectTypeOf(Meteor.passwordlessLoginWithTokenAndWebAuthn).toBeFunction();

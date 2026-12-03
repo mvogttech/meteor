@@ -39,6 +39,12 @@ export interface CreateUserWithWebAuthnOptions {
 }
 
 /** A username, an email, or an object with exactly one of `id`, `username` or `email`. */
+/** Options of `Meteor.loginWithImmediateUI`. */
+export interface WebAuthnImmediateUIOptions {
+  /** Also offer saved passwords. Defaults to `true`; always `false` without `accounts-password`. */
+  password?: boolean | undefined;
+}
+
 export type WebAuthnSelector =
   | string
   | { id: string; username?: never; email?: never }
@@ -77,19 +83,23 @@ declare module 'meteor/meteor' {
 
     /**
      * Offer the site's passkeys and saved passwords in one dialog without leaving
-     * the page (Immediate UI mode). Resolves with `null` when there is nothing to
-     * offer or the user dismissed the dialog. Call from a click handler.
+     * the page (Immediate UI mode). Passes `null` to the callback when there is
+     * nothing to offer or the user dismissed the dialog. Call from a click handler.
      */
     function loginWithImmediateUI(
       callback?: WebAuthnCallback<Meteor.LoginMethodResult | null>
     ): void;
     function loginWithImmediateUI(
-      options: { password?: boolean | undefined },
+      options: WebAuthnImmediateUIOptions,
       callback?: WebAuthnCallback<Meteor.LoginMethodResult | null>
     ): void;
-    function loginWithImmediateUIAsync(options?: {
-      password?: boolean | undefined;
-    }): Promise<Meteor.LoginMethodResult | null>;
+    /**
+     * Like `loginWithImmediateUI`; resolves with `null` when there is nothing to
+     * offer or the user dismissed the dialog.
+     */
+    function loginWithImmediateUIAsync(
+      options?: WebAuthnImmediateUIOptions
+    ): Promise<Meteor.LoginMethodResult | null>;
 
     /** Log in with a password and a security key (second-factor mode). */
     function loginWithPasswordAndWebAuthn(

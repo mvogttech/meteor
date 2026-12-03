@@ -154,7 +154,7 @@ Passwordless login always requires user verification, and a key registered witho
 <ApiBox name="Meteor.loginWithImmediateUIAsync"/>
 <ApiBox name="Accounts.isWebAuthnImmediateUISupported" from="accounts-base"/>
 
-In browsers with [Immediate UI mode](https://developer.chrome.com/docs/identity/immediate-ui-mode), `Meteor.loginWithImmediateUI` shows one dialog with the passkeys and the saved passwords the user has for the site. When the browser has none, no dialog appears and the call resolves with `null`, as it does when the user dismisses the dialog, in a private window, and in browsers without the mode. Call it from a click handler, such as a "Sign in" link or a "Like" button, before navigating to the sign-in page:
+In browsers with [Immediate UI mode](https://developer.chrome.com/docs/identity/immediate-ui-mode), `Meteor.loginWithImmediateUIAsync` shows one dialog with the passkeys and the saved passwords the user has for the site. When the browser has none, no dialog appears and the call resolves with `null`, as it does when the user dismisses the dialog, in a private window, while the client is offline, and in browsers without the mode. Call it first in a click handler, such as a "Sign in" link or a "Like" button, before navigating to the sign-in page. The browser only shows the dialog shortly after the click, so do not await other work before it. A second click while the dialog is open gets the same Promise.
 
 ```js
 async function onSignInClick(event) {
@@ -168,7 +168,7 @@ async function onSignInClick(event) {
 }
 ```
 
-A chosen password logs in with `Meteor.loginWithPasswordAsync`. Pass `{ password: false }` to offer passkeys only; without `accounts-password` that is the default. With `passwordlessLogin: false`, only saved passwords are offered.
+A chosen password logs in with `Meteor.loginWithPasswordAsync`. Pass `{ password: false }` to offer passkeys only; without `accounts-password`, passwords are never offered. With `passwordlessLogin: false`, only saved passwords are offered.
 
 Do not use it on the sign-in page itself: the mode never shows the QR code for a phone or the prompt for a security key, so users of those would be stuck. Use `Meteor.loginWithWebAuthn` there.
 

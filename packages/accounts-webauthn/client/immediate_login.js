@@ -22,52 +22,45 @@ Accounts.isWebAuthnImmediateUISupported = async () => {
   }
 };
 
-/**
- * @summary Offer the passkeys, and the passwords saved in the browser, that
- * the user has for this site, in one browser dialog that does not leave the
- * page (Immediate UI mode). Call it from a click handler, for example on a
- * "Sign in" link. Resolves with `null`, without showing any dialog, when the
- * browser does not support the mode or has no credentials for this site, and
- * also when the user dismisses the dialog: send the user to the sign-in page
- * then. Returns a Promise.
- * @locus Client
- * @param {Object} [options]
- * @param {Boolean} [options.password] Also offer saved passwords. Defaults to
- *   `true` when `accounts-password` is used. With `passwordlessLogin: false`,
- *   only saved passwords are offered. A chosen password logs in through
- *   `Meteor.loginWithPasswordAsync`, so a user with a second factor gets its
- *   error, such as `no-2fa-code`.
- * @returns {Promise<Object|null>} Resolves with the login details, or `null`.
- *   Rejects when the chosen credential cannot log in.
- * @importFromPackage meteor
- */
-Meteor.loginWithImmediateUIAsync = async ({
-  password = typeof Meteor.loginWithPasswordAsync === 'function',
-} = {}) => {
-  if (!(await Accounts.isWebAuthnImmediateUISupported())) {
+const getCredential = (password, publicKey) =>
+  navigator.credentials.get({ password, publicKey, uiMode: 'immediate' });
+
+async function signIn({ password = true }) {
+  // A saved password can only log in through accounts-password.
+  password = password && typeof Meteor.loginWithPasswordAsync === 'function';
+  // While disconnected the challenge would wait for the reconnection and
+  // outlive the click.
+  if (
+    !Accounts.connection.status().connected ||
+    !(await Accounts.isWebAuthnImmediateUISupported())
+  ) {
     return null;
   }
   let publicKey;
   try {
-    const optionsJSON = await callMethod(
-      'generateWebAuthnAuthenticationOptions',
-      { mode: 'login' }
-    );
     // @simplewebauthn/browser cannot pass `uiMode` or `password`. Every
     // browser with Immediate UI mode has the JSON helpers used here.
-    publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(optionsJSON);
+    publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
+      await callMethod('generateWebAuthnAuthenticationOptions', { mode: 'login' })
+    );
   } catch (error) {
     // With `passwordlessLogin: false`, offer saved passwords only.
-    if (error?.error !== 'webauthn-passwordless-disabled' || !password) {
-      throw error;
+    if (error?.error !== 'webauthn-passwordless-disabled') {
+      throw normalizeWebAuthnError(error);
+    }
+    if (!password) {
+      return null;
     }
   }
   let credential;
   try {
-    credential = await navigator.credentials.get({
-      password,
-      publicKey,
-      uiMode: 'immediate',
+    credential = await getCredential(password, publicKey).catch(error => {
+      // No authenticator can answer for passkeys: offer saved passwords
+      // alone. The request does not consume the click's activation.
+      if (error?.name === 'NotSupportedError' && publicKey && password) {
+        return getCredential(true);
+      }
+      throw error;
     });
   } catch (error) {
     // No credentials for this site, the user dismissed the dialog, a private
@@ -84,12 +77,41 @@ Meteor.loginWithImmediateUIAsync = async ({
     return Meteor.loginWithPasswordAsync(credential.id, credential.password);
   }
   return callLoginMethod([{ webauthn: credential.toJSON() }]);
-};
+}
+
+// The browser allows one request at a time, so a second click joins the first.
+let pending = null;
+
+/**
+ * @summary Offer the passkeys, and the passwords saved in the browser, that
+ * the user has for this site, in one browser dialog that does not leave the
+ * page (Immediate UI mode). Call it first in a click handler, for example on
+ * a "Sign in" link. Resolves with `null`, without showing any dialog, when the
+ * browser does not support the mode, has no credentials for this site or the
+ * client is offline, and also when the user dismisses the dialog: send the
+ * user to the sign-in page then. A call made while one is pending returns the
+ * same Promise.
+ * @locus Client
+ * @param {Object} [options]
+ * @param {Boolean} [options.password] Also offer saved passwords. Defaults to
+ *   `true`; always `false` without `accounts-password`. With
+ *   `passwordlessLogin: false`, only saved passwords are offered. A chosen
+ *   password logs in through `Meteor.loginWithPasswordAsync`, so a user with a
+ *   second factor gets its error, such as `no-2fa-code`.
+ * @returns {Promise<Object|null>} Resolves with the login details, or `null`.
+ *   Rejects when the chosen credential cannot log in.
+ * @importFromPackage meteor
+ */
+Meteor.loginWithImmediateUIAsync = (options = {}) =>
+  (pending ??= signIn(options).finally(() => {
+    pending = null;
+  }));
 
 /**
  * @summary Offer the passkeys and saved passwords of this site in one browser
  * dialog that does not leave the page (Immediate UI mode). See
  * `Meteor.loginWithImmediateUIAsync`.
+ * @function
  * @locus Client
  * @param {Object} [options]
  * @param {Boolean} [options.password] Also offer saved passwords.

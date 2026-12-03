@@ -31,6 +31,9 @@ export function normalizeWebAuthnError(error) {
   if (!code && domName === 'NotAllowedError') {
     code = 'webauthn-not-allowed';
   }
+  if (!code && domName === 'SecurityError') {
+    code = 'webauthn-invalid-domain';
+  }
   return new Meteor.Error(
     code || 'webauthn-ceremony-failed',
     error?.message || 'WebAuthn ceremony failed',
