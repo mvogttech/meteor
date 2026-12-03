@@ -42,12 +42,15 @@ Tinytest.add('accounts-webauthn - client - public API is defined', test => {
   [
     Meteor.loginWithWebAuthn,
     Meteor.loginWithWebAuthnAsync,
+    Meteor.loginWithImmediateUI,
+    Meteor.loginWithImmediateUIAsync,
     Meteor.loginWithPasswordAndWebAuthn,
     Meteor.loginWithPasswordAndWebAuthnAsync,
     Meteor.passwordlessLoginWithTokenAndWebAuthn,
     Meteor.passwordlessLoginWithTokenAndWebAuthnAsync,
     Accounts.isWebAuthnSupported,
     Accounts.isWebAuthnPlatformAuthenticatorAvailable,
+    Accounts.isWebAuthnImmediateUISupported,
     Accounts.registerWebAuthnCredential,
     Accounts.registerWebAuthnCredentialAsync,
     Accounts.listWebAuthnCredentials,
@@ -134,5 +137,136 @@ Tinytest.addAsync(
         resolve();
       });
     });
+  }
+);
+
+/**
+ * Runs `fn` with a browser that supports Immediate UI mode (or not, with
+ * `immediateGet: false`) and answers `navigator.credentials.get` with `get`.
+ * @param {Object} options
+ * @param {Boolean} [options.immediateGet=true]
+ * @param {Function} options.get Receives the request options.
+ * @param {Function} fn
+ * @returns {Promise<void>}
+ */
+const withImmediateUI = async ({ immediateGet = true, get }, fn) => {
+  const pkc = Object.getOwnPropertyDescriptor(window, 'PublicKeyCredential');
+  Object.defineProperty(window, 'PublicKeyCredential', {
+    value: {
+      getClientCapabilities: async () => ({ immediateGet }),
+      parseRequestOptionsFromJSON: json => ({ parsed: json }),
+    },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(navigator, 'credentials', {
+    value: { get },
+    configurable: true,
+  });
+  try {
+    await fn();
+  } finally {
+    delete navigator.credentials;
+    if (pkc) {
+      Object.defineProperty(window, 'PublicKeyCredential', pkc);
+    } else {
+      delete window.PublicKeyCredential;
+    }
+  }
+};
+
+const notAllowed = () =>
+  Object.assign(new Error('No credentials'), { name: 'NotAllowedError' });
+
+Tinytest.addAsync(
+  'accounts-webauthn - client - immediate UI resolves null without support or credentials',
+  async test => {
+    let calls = 0;
+    await withImmediateUI(
+      { immediateGet: false, get: async () => { calls += 1; } },
+      async () => {
+        test.isFalse(await Accounts.isWebAuthnImmediateUISupported());
+        test.isNull(await Meteor.loginWithImmediateUIAsync());
+      }
+    );
+    test.equal(calls, 0);
+
+    await withImmediateUI({ get: async () => { throw notAllowed(); } }, async () => {
+      test.isTrue(await Accounts.isWebAuthnImmediateUISupported());
+      test.isNull(await Meteor.loginWithImmediateUIAsync());
+    });
+
+    await withImmediateUI({ get: async () => null }, async () => {
+      test.isNull(await Meteor.loginWithImmediateUIAsync());
+    });
+
+    await withImmediateUI(
+      { get: async () => { throw Object.assign(new Error('x'), { name: 'SecurityError' }); } },
+      () => rejectsWithCode(test, Meteor.loginWithImmediateUIAsync(), 'webauthn-ceremony-failed')
+    );
+  }
+);
+
+Tinytest.addAsync(
+  'accounts-webauthn - client - immediate UI request offers passwords and no allowCredentials',
+  async test => {
+    let request;
+    await withImmediateUI(
+      { get: async options => { request = options; throw notAllowed(); } },
+      async () => {
+        await Meteor.loginWithImmediateUIAsync();
+        test.equal(request.uiMode, 'immediate');
+        test.isTrue(request.password);
+        test.isTrue(request.publicKey.parsed.challenge.length > 0);
+        test.equal(request.publicKey.parsed.allowCredentials, []);
+
+        await Meteor.loginWithImmediateUIAsync({ password: false });
+        test.isFalse(request.password);
+      }
+    );
+  }
+);
+
+Tinytest.addAsync(
+  'accounts-webauthn - client - immediate UI logs in with the chosen password',
+  async test => {
+    const original = Meteor.loginWithPasswordAsync;
+    let args;
+    Meteor.loginWithPasswordAsync = async (...rest) => {
+      args = rest;
+      return { id: 'user' };
+    };
+    try {
+      await withImmediateUI(
+        { get: async () => ({ type: 'password', id: 'a@b.c', password: 'secret' }) },
+        async () => {
+          test.equal(await Meteor.loginWithImmediateUIAsync(), { id: 'user' });
+          test.equal(args, ['a@b.c', 'secret']);
+        }
+      );
+    } finally {
+      Meteor.loginWithPasswordAsync = original;
+    }
+  }
+);
+
+Tinytest.addAsync(
+  'accounts-webauthn - client - immediate UI sends a chosen passkey to the login handler',
+  async test => {
+    const assertion = {
+      id: 'AAAA',
+      rawId: 'AAAA',
+      type: 'public-key',
+      response: {
+        clientDataJSON: 'not-json',
+        authenticatorData: 'AAAA',
+        signature: 'AAAA',
+      },
+    };
+    await withImmediateUI(
+      { get: async () => ({ type: 'public-key', toJSON: () => assertion }) },
+      // The server parses the assertion, so it reached the WebAuthn login handler.
+      () => rejectsWithCode(test, Meteor.loginWithImmediateUIAsync(), 'invalid-webauthn-response')
+    );
   }
 );

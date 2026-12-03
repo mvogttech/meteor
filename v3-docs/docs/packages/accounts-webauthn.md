@@ -148,6 +148,28 @@ await Meteor.loginWithWebAuthnAsync({ email });
 
 Passwordless login always requires user verification, and a key registered without it (see `userVerification`) is refused with `webauthn-second-factor-only`. Users who enabled the [`accounts-2fa`](./accounts-2fa.md) authenticator code are not asked for it after a passwordless login unless `requireTotpOnLogin` is set, in which case the login fails with `no-2fa-code` and the code can be passed by calling `Accounts.callLoginMethod` with `{ webauthn, code }`.
 
+## Quick sign-in without leaving the page {#immediate}
+
+<ApiBox name="Meteor.loginWithImmediateUI"/>
+<ApiBox name="Meteor.loginWithImmediateUIAsync"/>
+<ApiBox name="Accounts.isWebAuthnImmediateUISupported" from="accounts-base"/>
+
+In browsers with [Immediate UI mode](https://developer.chrome.com/docs/identity/immediate-ui-mode), `Meteor.loginWithImmediateUI` shows one dialog with the passkeys and the saved passwords the user has for the site. When the browser has none, no dialog appears and the call resolves with `null`, as it does when the user dismisses the dialog, in a private window, and in browsers without the mode. Call it from a click handler, such as a "Sign in" link or a "Like" button, before navigating to the sign-in page:
+
+```js
+async function onSignInClick(event) {
+  event.preventDefault();
+  const loginDetails = await Meteor.loginWithImmediateUIAsync();
+  if (!loginDetails) {
+    router.go('/login');
+  }
+}
+```
+
+A chosen password logs in with `Meteor.loginWithPasswordAsync`, so a user with an authenticator code gets `no-2fa-code` and belongs on the sign-in page. Pass `{ password: false }` to offer passkeys only; without `accounts-password` that is the default.
+
+Do not use it on the sign-in page itself: the mode never shows the QR code for a phone or the prompt for a security key, so users of those would be stuck. Use `Meteor.loginWithWebAuthn` there.
+
 ## Sign-up with a security key {#signup}
 
 <ApiBox name="Accounts.createUserWithWebAuthn" from="accounts-base"/>
